@@ -42,6 +42,7 @@ import app.inkwell.ui.components.zoomable
 import app.inkwell.ui.motion.Motion
 import app.inkwell.ui.theme.InkType
 import coil3.compose.SubcomposeAsyncImage
+import app.inkwell.ui.components.PageAspects
 import coil3.request.ImageRequest
 import coil3.size.Size
 import kotlinx.coroutines.launch
@@ -366,9 +367,23 @@ fun WebtoonReader(
                 when (it) {
                     is RItem.Pg -> TiledImage(
                         url = it.page.imageUrl, contentDescription = "Page ${it.idx + 1}",
-                        placeholder = { Box(Modifier.fillMaxWidth().aspectRatio(0.7f).shimmer()) },
+                        // known size: reserve exactly that; unknown: a full screen, so unloaded pages
+                        // never collapse and let their neighbours touch, then shove content when they arrive
+                        placeholder = { aspect ->
+                            Box(
+                                (if (aspect != null) Modifier.fillMaxWidth().aspectRatio(aspect)
+                                else Modifier.fillMaxWidth().fillParentMaxHeight()).shimmer(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = cfg.fg.copy(0.35f), strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                            }
+                        },
                         error = { retry ->
-                            Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clickable { retry() }, contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.fillMaxWidth().then(PageAspects[it.page.imageUrl]?.let { a -> Modifier.aspectRatio(a) }
+                                    ?: Modifier.fillParentMaxHeight(0.6f)).clickable { retry() },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text("Failed to load page. Tap to retry.", color = cfg.fg.copy(0.7f), style = InkType.callout)
                             }
                         },

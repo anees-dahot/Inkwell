@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
  */
 class SourceSmokeTest {
     private val client = OkHttpClient.Builder()
+        .dns(app.inkwell.data.source.Ipv4FirstDns)
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 
     private suspend fun check(s: Source): String {

@@ -144,10 +144,59 @@ object ImageHeaders : Interceptor {
 object Ipv4FirstDns : okhttp3.Dns {
     override fun lookup(hostname: String): List<java.net.InetAddress> {
         val all = try { okhttp3.Dns.SYSTEM.lookup(hostname) } catch (e: java.net.UnknownHostException) {
-            // resolvers hiccup on flaky links; one quick retry before giving up
-            Thread.sleep(300); okhttp3.Dns.SYSTEM.lookup(hostname)
+            // resolvers hiccup on flaky links; one quick retry, then DNS-over-HTTPS
+            // (ISP/router resolvers often refuse to resolve blocked domains outright)
+            try {
+                Thread.sleep(300); okhttp3.Dns.SYSTEM.lookup(hostname)
+            } catch (e2: java.net.UnknownHostException) {
+                DohFallback.lookup(hostname).ifEmpty { throw e2 }
+            }
         }
         return all.sortedBy { if (it is java.net.Inet4Address) 0 else 1 }
+    }
+}
+
+/**
+ * Minimal DNS-over-HTTPS (JSON API) used only when the system resolver can't resolve a host.
+ * Endpoints are IP literals so no DNS is needed to reach them. Answers cached by TTL.
+ */
+object DohFallback {
+    private val endpoints = listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/resolve")
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<java.net.InetAddress>>>()
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+    private val answer = Regex(""""type"\s*:\s*(\d+)[^}]*?"TTL"\s*:\s*(\d+)[^}]*?"data"\s*:\s*"([^"]+)"""")
+
+    fun lookup(hostname: String): List<java.net.InetAddress> {
+        val now = System.currentTimeMillis()
+        cache[hostname]?.let { (exp, ips) -> if (exp > now) return ips }
+        for (ep in endpoints) {
+            val ips = mutableListOf<java.net.InetAddress>()
+            var ttl = 3600
+            for (type in listOf("A", "AAAA")) {
+                val body = runCatching {
+                    client.newCall(
+                        okhttp3.Request.Builder().url("$ep?name=$hostname&type=$type")
+                            .header("Accept", "application/dns-json").build()
+                    ).execute().use { if (it.isSuccessful) it.body?.string() else null }
+                }.getOrNull() ?: continue
+                for (m in answer.findAll(body)) {
+                    val (t, tl, data) = m.destructured
+                    if (t != "1" && t != "28") continue // skip CNAME etc.
+                    runCatching { java.net.InetAddress.getByAddress(hostname, java.net.InetAddress.getByName(data).address) }
+                        .getOrNull()?.let { ips += it; ttl = minOf(ttl, tl.toIntOrNull() ?: ttl) }
+                }
+            }
+            if (ips.isNotEmpty()) {
+                cache[hostname] = (now + maxOf(ttl, 60) * 1000L) to ips
+                return ips
+            }
+        }
+        return emptyList()
     }
 }
 

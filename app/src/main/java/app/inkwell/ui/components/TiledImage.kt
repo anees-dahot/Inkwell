@@ -42,19 +42,21 @@ fun TiledImage(
     url: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    placeholder: @Composable () -> Unit,
+    /** Shown while loading; gets the page's width/height ratio once it is known (null before). */
+    placeholder: @Composable (aspect: Float?) -> Unit,
     error: @Composable (retry: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val targetWidth = constraints.maxWidth.coerceAtLeast(1)
         var attempt by remember(url) { mutableStateOf(0) }
-        var state by remember(url) { mutableStateOf<TileState>(TileState.Loading) }
+        var state by remember(url) { mutableStateOf<TileState>(TileState.Loading(PageAspects[url])) }
         LaunchedEffect(url, targetWidth, attempt) {
-            state = TileState.Loading
+            if (state !is TileState.Loading) state = TileState.Loading(PageAspects[url])
             var tries = 0
             while (true) {
-                val r = try { Result.success(loadTiles(context, url, targetWidth)) }
+                // as soon as the file's dimensions are known, reserve the page's real height
+                val r = try { Result.success(loadTiles(context, url, targetWidth) { a -> state = TileState.Loading(a) }) }
                 catch (c: kotlinx.coroutines.CancellationException) { throw c }
                 catch (e: Throwable) { Result.failure(e) }
                 if (r.isSuccess) { state = TileState.Ready(r.getOrThrow()); break }
@@ -64,7 +66,7 @@ fun TiledImage(
             }
         }
         when (val s = state) {
-            TileState.Loading -> placeholder()
+            is TileState.Loading -> placeholder(s.aspect)
             TileState.Failed -> error { attempt++ }
             is TileState.Ready -> Column(Modifier.fillMaxWidth()) {
                 s.tiles.forEach { t ->
@@ -80,7 +82,7 @@ fun TiledImage(
 }
 
 private sealed interface TileState {
-    data object Loading : TileState
+    class Loading(val aspect: Float?) : TileState
     data object Failed : TileState
     class Ready(val tiles: List<ImageBitmap>) : TileState
 }
@@ -93,7 +95,20 @@ private fun client(context: Context): OkHttpClient =
 /** One in-flight download per url: the reader and the prefetcher must not write the same file at once. */
 private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
-private suspend fun loadTiles(context: Context, url: String, targetWidth: Int): List<ImageBitmap> =
+/**
+ * Width/height ratio of pages seen this process. Lets an off-screen page that scrolls back in
+ * (or a prefetched one) take its real height immediately instead of a guessed placeholder,
+ * so the strip never collapses and then jumps.
+ */
+object PageAspects {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    operator fun get(url: String): Float? = map[url]
+    operator fun set(url: String, aspect: Float) { if (map.size > 4000) map.clear(); map[url] = aspect }
+}
+
+private suspend fun loadTiles(
+    context: Context, url: String, targetWidth: Int, onAspect: (Float) -> Unit = {},
+): List<ImageBitmap> =
     withContext(Dispatchers.IO) {
         val file = download(context, url)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -104,6 +119,9 @@ private suspend fun loadTiles(context: Context, url: String, targetWidth: Int): 
             if (!url.startsWith("file:") && !url.startsWith("/")) file.delete() // corrupt cache entry: refetch next time
             error("Undecodable image")
         }
+        val aspect = w.toFloat() / h
+        PageAspects[url] = aspect
+        withContext(Dispatchers.Main) { onAspect(aspect) }
 
         // Largest power-of-two sample that keeps width >= view width (no upscale blur).
         var sample = 1
@@ -170,13 +188,13 @@ private fun trimCache(dir: File, maxBytes: Long = 200L shl 20) {
 suspend fun fetchPageFile(context: Context, url: String): File = withContext(Dispatchers.IO) { download(context, url) }
 
 /** Warm the page cache used by [TiledImage]; failures are ignored. */
-suspend fun prefetchPage(context: Context, url: String) { runCatching { fetchPageFile(context, url) } }
+suspend fun prefetchPage(context: Context, url: String) { if (PageAspects[url] == null) probeAspect(context, url) }
 
 /** Width / height of the image (downloads into the page cache), or null on failure. */
 suspend fun probeAspect(context: Context, url: String): Float? = withContext(Dispatchers.IO) {
     runCatching {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(download(context, url).path, o)
-        if (o.outWidth > 0 && o.outHeight > 0) o.outWidth.toFloat() / o.outHeight else null
+        if (o.outWidth > 0 && o.outHeight > 0) (o.outWidth.toFloat() / o.outHeight).also { PageAspects[url] = it } else null
     }.getOrNull()
 }
