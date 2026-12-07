@@ -62,7 +62,7 @@ private fun ActionRow(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun MoreScreen(hazeState: HazeState, onOpenUpcoming: () -> Unit = {}, onOpenDownloads: () -> Unit = {}, onOpenStats: () -> Unit = {}) {
+fun MoreScreen(hazeState: HazeState, onOpenUpcoming: () -> Unit = {}, onOpenDownloads: () -> Unit = {}, onOpenStats: () -> Unit = {}, onOpenVideos: () -> Unit = {}) {
     val c = LocalContainer.current
     val s = c.settings
     val theme by s.theme.collectAsStateWithLifecycle()
@@ -159,6 +159,10 @@ fun MoreScreen(hazeState: HazeState, onOpenUpcoming: () -> Unit = {}, onOpenDown
                     ToggleRow("Incognito mode", incognito) { s.setIncognito(it) }
                     Hairline()
                     ToggleRow("Show 18+ sources and titles", showAdult) { s.setShowAdult(it); app.inkwell.data.source.ResultCache.clear() }
+                    if (showAdult) {
+                        Hairline()
+                        ActionRow("18+ Videos", onClick = onOpenVideos)
+                    }
                     Hairline()
                     SettingRow("App lock") {
                         SegmentedControl(listOf("Off", "Instantly", "1 min", "5 min", "15 min"), lockOptions.indexOf(lockMin).coerceAtLeast(0), {
@@ -174,6 +178,14 @@ fun MoreScreen(hazeState: HazeState, onOpenUpcoming: () -> Unit = {}, onOpenDown
             item {
                 Text(
                     "Incognito: reading progress, history and statistics are not recorded. App lock asks for fingerprint, face or your device PIN after the chosen time in the background.",
+                    style = InkType.caption, color = ink.secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                )
+            }
+            item { SectionHeader("VPN") }
+            item { VpnCard(onMessage = { message = it }) }
+            item {
+                Text(
+                    "Only Inkwell uses this VPN, the rest of your phone is untouched. Use it when 18+ sites are blocked on your network. Get a free WireGuard config from Proton VPN (account.protonvpn.com → Downloads → WireGuard configuration).",
                     style = InkType.caption, color = ink.secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
                 )
             }
@@ -306,4 +318,85 @@ fun MoreScreen(hazeState: HazeState, onOpenUpcoming: () -> Unit = {}, onOpenDown
         },
         confirmButton = { TextButton(onClick = { langDialog = false }) { Text("Close") } },
     )
+}
+
+@Composable
+private fun VpnCard(onMessage: (String) -> Unit) {
+    val vpn = LocalContainer.current.vpn
+    val ink = LocalInk.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val state by vpn.state.collectAsStateWithLifecycle()
+    val hasConfig by vpn.hasConfig.collectAsStateWithLifecycle()
+    val name by vpn.configName.collectAsStateWithLifecycle()
+    val auto by vpn.autoFor18.collectAsStateWithLifecycle()
+    var paste by remember { mutableStateOf<String?>(null) }
+
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) vpn.toggle(true) else onMessage("VPN permission was not granted.") }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) } }.getOrNull()
+            onMessage(if (text == null) "Couldn't read that file." else vpn.importConfig(text) ?: "VPN config imported.")
+        }
+    }
+
+    LaunchedEffect(state) { (state as? app.inkwell.data.vpn.InkVpn.State.Error)?.let { onMessage(it.message) } }
+
+    GroupedCard {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Inkwell VPN", style = InkType.body, color = ink.label)
+                Text(
+                    when (state) {
+                        app.inkwell.data.vpn.InkVpn.State.On -> "Connected" + (name?.let { " · $it" } ?: "")
+                        app.inkwell.data.vpn.InkVpn.State.Connecting -> "Connecting…"
+                        else -> if (hasConfig) "Off" + (name?.let { " · $it" } ?: "") else "No config imported"
+                    },
+                    style = InkType.caption, color = if (state == app.inkwell.data.vpn.InkVpn.State.On) ink.accent else ink.secondary,
+                )
+            }
+            InkSwitch(state == app.inkwell.data.vpn.InkVpn.State.On || state == app.inkwell.data.vpn.InkVpn.State.Connecting) { on ->
+                when {
+                    !on -> vpn.toggle(false)
+                    !hasConfig -> onMessage("Import a WireGuard config first.")
+                    else -> vpn.permissionIntent()?.let { permission.launch(it) } ?: vpn.toggle(true)
+                }
+            }
+        }
+        Hairline()
+        ToggleRow("Connect automatically for 18+ videos", auto) { vpn.setAutoFor18(it) }
+        Hairline()
+        ActionRow("Import config file") { picker.launch(arrayOf("*/*")) }
+        Hairline()
+        ActionRow("Paste config") { paste = "" }
+        if (hasConfig) {
+            Hairline()
+            ActionRow("Remove config") { vpn.removeConfig() }
+        }
+    }
+
+    paste?.let { text ->
+        AlertDialog(
+            onDismissRequest = { paste = null },
+            title = { Text("Paste WireGuard config") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    text, { paste = it }, minLines = 6, maxLines = 12,
+                    placeholder = { Text("[Interface]\nPrivateKey = …") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val err = vpn.importConfig(text)
+                    paste = null
+                    onMessage(err ?: "VPN config imported.")
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { paste = null }) { Text("Cancel") } },
+        )
+    }
 }

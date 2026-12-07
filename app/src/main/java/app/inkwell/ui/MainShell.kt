@@ -46,6 +46,7 @@ fun MainShell(
     onOpenUpcoming: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenStats: () -> Unit = {},
+    onOpenVideos: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val hazeState = remember { HazeState() }
@@ -73,7 +74,7 @@ fun MainShell(
                         1 -> UpdatesScreen(hazeState, onOpenUpdate, onOpenUpcoming)
                         2 -> BrowseScreen(hazeState, onOpenEntry)
                         3 -> HistoryScreen(hazeState, onOpenHistory)
-                        else -> MoreScreen(hazeState, onOpenUpcoming, onOpenDownloads, onOpenStats)
+                        else -> MoreScreen(hazeState, onOpenUpcoming, onOpenDownloads, onOpenStats, onOpenVideos)
                     }
                 }
             }

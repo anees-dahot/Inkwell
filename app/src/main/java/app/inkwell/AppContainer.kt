@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
     val settings = Settings(context)
+    val vpn = app.inkwell.data.vpn.InkVpn(context)
     val db = InkDatabase.create(context)
 
     init {

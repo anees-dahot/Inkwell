@@ -24,6 +24,8 @@ import app.inkwell.ui.screens.ReaderScreen
 import app.inkwell.ui.screens.WebViewScreen
 import app.inkwell.ui.screens.UpcomingScreen
 import app.inkwell.ui.screens.StatsScreen
+import app.inkwell.ui.screens.VideoPlayerScreen
+import app.inkwell.ui.screens.VideosScreen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +37,8 @@ import kotlinx.serialization.Serializable
 @Serializable object UpcomingRoute
 @Serializable object DownloadsRoute
 @Serializable object StatsRoute
+@Serializable object VideosRoute
+@Serializable data class VideoPlayerRoute(val embedUrl: String, val title: String)
 @Serializable data class DetailsRoute(val sourceId: String, val entryId: String, val title: String, val coverUrl: String? = null)
 @Serializable data class ReaderRoute(val sourceId: String, val entryId: String, val episodeId: String)
 @Serializable data class NovelRoute(val sourceId: String, val entryId: String, val episodeId: String)
@@ -98,6 +102,7 @@ fun AppNav() {
                         onOpenUpcoming = { nav.navigate(UpcomingRoute) },
                         onOpenDownloads = { nav.navigate(DownloadsRoute) },
                         onOpenStats = { nav.navigate(StatsRoute) },
+                        onOpenVideos = { nav.navigate(VideosRoute) },
                     )
                 }
             }
@@ -158,6 +163,13 @@ fun AppNav() {
                     onBack = { nav.popBackStack() },
                     onOpenEntry = { nav.navigate(DetailsRoute(it.sourceId, it.id, it.title, it.coverUrl)) },
                 )
+            }
+            composable<VideosRoute> {
+                VideosScreen(onBack = { nav.popBackStack() }, onPlay = { nav.navigate(VideoPlayerRoute(it.embedUrl, it.title)) })
+            }
+            composable<VideoPlayerRoute> { e ->
+                val r = e.toRoute<VideoPlayerRoute>()
+                VideoPlayerScreen(r.embedUrl, r.title, onBack = { nav.popBackStack() })
             }
             composable<WebViewRoute> { e ->
                 WebViewScreen(e.toRoute<WebViewRoute>().url, onBack = { nav.popBackStack() })

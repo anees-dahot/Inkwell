@@ -1,0 +1,186 @@
+package app.inkwell.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.inkwell.data.video.EpornerApi
+import app.inkwell.data.video.VideoItem
+import app.inkwell.data.video.VideoSort
+import app.inkwell.ui.components.*
+import app.inkwell.ui.motion.pressable
+import app.inkwell.ui.theme.InkType
+import app.inkwell.ui.theme.LocalInk
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** 18+ video browser (live-action, via Eporner's public API). Only reachable when 18+ is on. */
+@Composable
+fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
+    val ink = LocalInk.current
+    val c = LocalContainer.current
+    val api = remember { EpornerApi(c.httpClient) }
+    val scope = rememberCoroutineScope()
+
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(VideoSort.LATEST) }
+    val items = remember { mutableStateListOf<VideoItem>() }
+    var page by remember { mutableIntStateOf(0) }
+    var hasMore by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var generation by remember { mutableIntStateOf(0) }
+    val grid = rememberLazyGridState()
+
+    fun loadMore() {
+        if (loading || !hasMore) return
+        val gen = generation
+        loading = true
+        scope.launch {
+            runCatching { api.search(query, sort, page + 1) }
+                .onSuccess { r ->
+                    if (gen != generation) return@onSuccess
+                    val seen = items.mapTo(HashSet()) { it.id }
+                    items += r.items.filter { it.id !in seen }
+                    page = r.page
+                    hasMore = r.hasMore && r.items.isNotEmpty()
+                    error = null
+                }
+                .onFailure { if (gen == generation) error = it.message ?: "Couldn't load videos" }
+            if (gen == generation) loading = false
+        }
+    }
+
+    // Bring up the built-in VPN first when the user asked for it (18+ sites are often blocked).
+    val vpn = c.vpn
+    val vpnState by vpn.state.collectAsState()
+    var vpnReady by remember { mutableStateOf(false) }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r -> scope.launch { if (r.resultCode == android.app.Activity.RESULT_OK) vpn.connect(); vpnReady = true } }
+    LaunchedEffect(Unit) {
+        if (vpn.autoFor18.value && vpn.hasConfig.value && !vpn.isOn) {
+            val intent = vpn.permissionIntent()
+            if (intent != null) { permission.launch(intent); return@LaunchedEffect }
+            vpn.connect()
+        }
+        vpnReady = true
+    }
+
+    // Reset and reload when the search or sort changes (search is debounced).
+    LaunchedEffect(query, sort, vpnReady) {
+        if (!vpnReady) return@LaunchedEffect
+        if (query.isNotEmpty()) delay(500)
+        generation++
+        items.clear(); page = 0; hasMore = true; loading = false; error = null
+        grid.scrollToItem(0)
+        loadMore()
+    }
+
+    // Load the next page as the end of the grid comes into view.
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= grid.layoutInfo.totalItemsCount - 6
+        }
+    }
+    LaunchedEffect(nearEnd, items.size) { if (nearEnd && items.isNotEmpty() && error == null) loadMore() }
+
+    Column(Modifier.fillMaxSize().background(ink.bg).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarIconButton(Icons.AutoMirrored.Outlined.ArrowBackIos, "Back", onClick = onBack)
+            Text("18+ Videos", style = InkType.headline, color = ink.label, modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
+            if (vpnState == app.inkwell.data.vpn.InkVpn.State.On) Text("VPN", style = InkType.caption, color = ink.accent, modifier = Modifier.padding(end = 8.dp))
+            else if (vpnState == app.inkwell.data.vpn.InkVpn.State.Connecting) Text("VPN…", style = InkType.caption, color = ink.secondary, modifier = Modifier.padding(end = 8.dp))
+            AdultBadge(Modifier.padding(end = 8.dp))
+        }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            SearchField(query, { query = it }, "Search videos")
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            VideoSort.entries.forEach { s -> Chip(s.label, selected = s == sort) { sort = s } }
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                items.isEmpty() && error != null -> ErrorState(
+                    "$error\n\nIf adult sites are blocked on your network, turn on Inkwell VPN in More → VPN.",
+                    onRetry = { error = null; loadMore() },
+                    modifier = Modifier.align(Alignment.Center),
+                    webViewUrl = "https://www.eporner.com/",
+                )
+                items.isEmpty() && !loading && !hasMore -> EmptyState(
+                    Icons.Outlined.VideoLibrary, "No videos found", Modifier.align(Alignment.Center),
+                )
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(170.dp),
+                    state = grid,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(items, key = { it.id }) { v -> VideoCard(v) { onPlay(v) } }
+                    if (loading || (error != null && items.isNotEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            if (loading) CircularProgressIndicator(color = ink.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                            else FilledPill("Retry", filled = false) { error = null; loadMore() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoCard(v: VideoItem, onClick: () -> Unit) {
+    val ink = LocalInk.current
+    Column(Modifier.pressable(onClick = onClick)) {
+        Box {
+            Cover(v.thumb, Modifier.fillMaxWidth(), ratio = 16f / 9f)
+            if (v.length.isNotBlank()) Text(
+                v.length, color = Color.White, style = InkType.caption.copy(fontSize = 11.sp, letterSpacing = 0.sp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            v.title, style = InkType.caption.copy(fontSize = 13.sp, letterSpacing = 0.sp), color = ink.label,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOfNotNull(formatViews(v.views), v.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }).joinToString(" · "),
+            style = InkType.caption.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = ink.secondary, maxLines = 1,
+        )
+    }
+}
+
+private fun formatViews(n: Long): String = when {
+    n >= 1_000_000 -> "%.1fM views".format(n / 1_000_000.0)
+    n >= 1_000 -> "%.0fK views".format(n / 1_000.0)
+    else -> "$n views"
+}
