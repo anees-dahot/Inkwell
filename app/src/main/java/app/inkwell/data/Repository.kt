@@ -134,8 +134,7 @@ class Repository(
 
     /** Refreshes every library entry (3 at a time, per-entry errors isolated); returns entries with new chapters. */
     suspend fun refreshLibrary(): List<NewChapters> {
-        if (_refreshing.value) return emptyList()
-        _refreshing.value = true
+        if (!_refreshing.compareAndSet(false, true)) return emptyList()
         try {
             val sem = Semaphore(3)
             return coroutineScope {

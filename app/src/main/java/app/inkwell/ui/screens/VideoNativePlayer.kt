@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -37,7 +39,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import app.inkwell.data.video.VideoItem
 import app.inkwell.data.video.VideoStream
+import app.inkwell.data.video.toSaved
 import app.inkwell.data.video.VideoStreams
 import app.inkwell.ui.components.BarIconButton
 import app.inkwell.ui.components.Chip
@@ -53,7 +57,7 @@ import app.inkwell.ui.theme.InkType
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, title: String, onBack: () -> Unit) {
+fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, title: String, thumb: String?, videoId: String, onBack: () -> Unit) {
     val c = LocalContainer.current
     val ctx = LocalContext.current
     val activity = remember(ctx) { ctx.findActivity() }
@@ -68,6 +72,14 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
 
+    val lib = c.videoLibrary
+    val vid = videoId.ifBlank { pageUrl }
+    val favs by lib.favourites.collectAsState()
+    val isFav = favs.any { it.sourceId == sourceId && it.id == vid }
+    val item = remember(vid) { VideoItem(vid, title, thumb, embedUrl, pageUrl, "", 0L, "", emptyList()) }
+    val resumeMs = remember(vid) { lib.positionFor(sourceId, vid)?.takeIf { it.resumable }?.positionMs ?: 0L }
+    var showResume by remember { mutableStateOf(resumeMs > 0) }
+
     if (useSitePlayer) {
         EmbedPlayerScreen(embedUrl ?: pageUrl, title, onBack)
         return
@@ -75,7 +87,7 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
 
     LaunchedEffect(pageUrl, attempt) {
         resolveError = null; streams = null
-        runCatching { VideoStreams.resolve(c.httpClient, sourceId, pageUrl) }
+        runCatching { VideoStreams.resolve(c.httpClient, sourceId, pageUrl, fresh = attempt > 0) }
             .onSuccess { streams = it; if (it.isEmpty()) resolveError = "No playable stream found on this page." }
             .onFailure { resolveError = it.message ?: "Couldn't load the video." }
     }
@@ -88,7 +100,7 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
     LaunchedEffect(streams, selected) {
         val list = streams ?: return@LaunchedEffect
         val s = list.getOrNull(selected) ?: return@LaunchedEffect
-        val pos = player.currentPosition.takeIf { player.mediaItemCount > 0 } ?: 0L
+        val pos = if (player.mediaItemCount > 0) player.currentPosition else resumeMs
         val factory = OkHttpDataSource.Factory(c.httpClient).setDefaultRequestProperties(s.headers)
         val item = MediaItem.Builder().setUri(s.url).apply { if (s.hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         player.setMediaSource(DefaultMediaSourceFactory(factory).createMediaSource(item))
@@ -111,12 +123,26 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
         onDispose { player.removeListener(l) }
     }
 
+    // Record watch progress: every ~5s, when pausing, and on exit.
+    val saveProgress = {
+        if (player.mediaItemCount > 0) {
+            val dur = player.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET && it > 0 } ?: 0L
+            val known = lib.positionFor(sourceId, vid)?.video
+            lib.recordProgress((known ?: item.toSaved(sourceId)), player.currentPosition.coerceAtLeast(0), dur)
+        }
+    }
+    val saveRef = rememberUpdatedState(saveProgress)
+    LaunchedEffect(player) {
+        while (true) { kotlinx.coroutines.delay(5000); if (player.isPlaying) saveRef.value() }
+    }
+    LaunchedEffect(showResume) { if (showResume) { kotlinx.coroutines.delay(8000); showResume = false } }
+
     // Pause in the background, release on exit.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) player.pause() }
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) { saveRef.value(); player.pause() } }
         lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs); player.release() }
+        onDispose { lifecycle.removeObserver(obs); saveRef.value(); player.release() }
     }
 
     // Always hidden from screenshots / recents while open.
@@ -170,6 +196,10 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
         Row(Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIconButton(Icons.AutoMirrored.Outlined.ArrowBackIos, "Close", tint = Color.White, onClick = onBack)
             Text(title, style = InkType.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
+            BarIconButton(
+                if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                if (isFav) "Remove from favourites" else "Add to favourites", tint = Color.White,
+            ) { lib.toggleFavourite(sourceId, item) }
         }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
             val list = streams
@@ -187,6 +217,10 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
                 else -> videoView(Modifier.fillMaxSize())
             }
         }
+        if (showResume) Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Resumed at ${fmtTime(resumeMs)}", style = InkType.caption, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
+            FilledPill("Start over", filled = false) { player.seekTo(0); showResume = false }
+        }
         val list = streams.orEmpty()
         if (list.size > 1) {
             Text("Quality", style = InkType.caption, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(start = 16.dp, top = 14.dp))
@@ -202,4 +236,10 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
             FilledPill("Use site player", filled = false) { useSitePlayer = true }
         }
     }
+}
+
+internal fun fmtTime(ms: Long): String {
+    val t = ms / 1000
+    val h = t / 3600; val m = (t % 3600) / 60; val sec = t % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }

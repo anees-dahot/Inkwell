@@ -46,5 +46,6 @@ class AppContainer(context: Context) {
             app.inkwell.data.source.manga.mangaSources(httpClient)
     )
     val repo = Repository(registry, db, settings, context.applicationContext, httpClient, imageClient)
+    val videoLibrary = app.inkwell.data.video.VideoLibrary(context) { settings.incognito.value }
     val tracker = app.inkwell.data.ReadingTracker(db, settings, context.applicationContext)
 }

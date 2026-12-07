@@ -88,7 +88,7 @@ class ReaderViewModel(
                 nextError = false
                 chapters = listOf(LoadedChapter(ep, pg))
                 generation++
-                c.repo.saveProgress(entry!!, ep, initialItem, pg.size, false)
+                entry?.let { c.repo.saveProgress(it, ep, initialItem, pg.size, false) }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = e.message ?: "Could not load pages" }
             finally { loading = false }

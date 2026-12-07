@@ -171,7 +171,7 @@ fun ReaderScreen(sourceId: String, entryId: String, episodeId: String, onBack: (
         val mode = vm.mode
         when {
             vm.error != null && vm.chapters.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                ErrorState(vm.error!!, webViewUrl = (LocalContainer.current.registry.find(sourceId) as? app.inkwell.data.source.ScraperSource)?.baseUrl, onRetry = {
+                ErrorState(vm.error ?: "", webViewUrl = (LocalContainer.current.registry.find(sourceId) as? app.inkwell.data.source.ScraperSource)?.baseUrl, onRetry = {
                     if (vm.episodes.isEmpty()) vm.start() else vm.open(vm.chapters.firstOrNull()?.ep?.id ?: episodeId)
                 })
             }

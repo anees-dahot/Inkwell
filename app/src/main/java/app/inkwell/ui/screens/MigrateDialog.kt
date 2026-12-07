@@ -201,7 +201,7 @@ fun MigrateDialog(
                                 cand.counting -> Box(Modifier.width(64.dp).height(14.dp).clip(RoundedCornerShape(7.dp)).shimmer())
                                 cand.chapters != null -> Text(
                                     "${cand.chapters} ch.", style = InkType.callout,
-                                    color = if (vm.currentChapters != null && cand.chapters >= vm.currentChapters!!) ink.accent else ink.secondary,
+                                    color = if (cand.chapters >= (vm.currentChapters ?: Int.MAX_VALUE)) ink.accent else ink.secondary,
                                 )
                                 cand.countFailed -> Text("?", style = InkType.callout, color = ink.secondary)
                             }

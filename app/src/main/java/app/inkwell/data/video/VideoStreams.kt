@@ -38,8 +38,19 @@ data class VideoStream(
 object VideoStreams {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    // Resolved streams per page, so reopening a video (or the player after rotation) is instant.
+    // Kept short: stream urls are signed and expire.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<VideoStream>>>()
+    private const val TTL = 15 * 60_000L
+
+    suspend fun resolve(client: OkHttpClient, sourceId: String, pageUrl: String, fresh: Boolean = false): List<VideoStream> {
+        val now = System.currentTimeMillis()
+        if (!fresh) cache[pageUrl]?.let { (t, v) -> if (now - t < TTL && v.isNotEmpty()) return v }
+        return resolveNow(client, sourceId, pageUrl).also { if (it.isNotEmpty()) cache[pageUrl] = now to it }
+    }
+
     /** Best first: adaptive HLS, then MP4s from highest to lowest quality. */
-    suspend fun resolve(client: OkHttpClient, sourceId: String, pageUrl: String): List<VideoStream> = withContext(Dispatchers.IO) {
+    private suspend fun resolveNow(client: OkHttpClient, sourceId: String, pageUrl: String): List<VideoStream> = withContext(Dispatchers.IO) {
         val referer = pageUrl
         val cookie = when (sourceId) {
             "pornhub" -> "age_verified=1; accessAgeDisclaimerPH=1; platform=pc"

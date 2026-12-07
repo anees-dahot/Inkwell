@@ -125,7 +125,7 @@ class NovelReaderViewModel(
                 ?: if (prog != null && !prog.read) prog.page.coerceIn(0, text.lastIndex) else 0
             chapters = listOf(Chap(ep, text))
             generation++
-            c.repo.saveProgress(entry!!, ep, initialParagraph, text.size, false)
+            entry?.let { c.repo.saveProgress(it, ep, initialParagraph, text.size, false) }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message ?: "Could not load chapter" }
         finally { loading = false }
@@ -267,7 +267,7 @@ fun NovelReaderScreen(sourceId: String, entryId: String, episodeId: String, onBa
         val ep = vm.current
         when {
             vm.error != null && vm.chapters.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                ErrorState(vm.error!!, webViewUrl = (LocalContainer.current.registry.find(sourceId) as? app.inkwell.data.source.ScraperSource)?.baseUrl, onRetry = { if (vm.episodes.isEmpty()) vm.start() else vm.open(ep?.id ?: episodeId) })
+                ErrorState(vm.error ?: "", webViewUrl = (LocalContainer.current.registry.find(sourceId) as? app.inkwell.data.source.ScraperSource)?.baseUrl, onRetry = { if (vm.episodes.isEmpty()) vm.start() else vm.open(ep?.id ?: episodeId) })
             }
             vm.loading && vm.chapters.isEmpty() || ep == null -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                 Box(Modifier.fillMaxWidth().height(400.dp).shimmer())

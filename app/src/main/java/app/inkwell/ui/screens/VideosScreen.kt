@@ -13,6 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.Tune
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.inkwell.data.video.HistoryEntry
 import app.inkwell.data.video.VideoSources
 import app.inkwell.data.video.VideoItem
 import app.inkwell.data.video.VideoSort
@@ -52,6 +56,10 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
     var manage by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val lib = c.videoLibrary
+    val favs by lib.favourites.collectAsState()
+    val history by lib.history.collectAsState()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(VideoSort.LATEST) }
     val items = remember { mutableStateListOf<VideoItem>() }
@@ -114,7 +122,7 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
             last >= grid.layoutInfo.totalItemsCount - 6
         }
     }
-    LaunchedEffect(nearEnd, items.size) { if (nearEnd && items.isNotEmpty() && error == null) loadMore() }
+    LaunchedEffect(nearEnd, items.size, tab) { if (tab == 0 && nearEnd && items.isNotEmpty() && error == null) loadMore() }
 
     Column(Modifier.fillMaxSize().background(ink.bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,10 +133,16 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
             BarIconButton(if (listMode) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda, if (listMode) "Grid view" else "List view") { c.settings.setVideoList(!listMode) }
             BarIconButton(Icons.Outlined.Tune, "Choose sources") { manage = true }
         }
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("Browse", "Continue", "Favourites", "History").forEachIndexed { i, t -> Chip(t, selected = tab == i) { tab = i } }
+        }
+        if (tab == 0) Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             SearchField(query, { query = it }, "Search videos")
         }
-        Row(
+        if (tab == 0) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -139,7 +153,7 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
                 }
             }
         }
-        Row(
+        if (tab == 0) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -148,6 +162,37 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
+                tab != 0 -> {
+                    val shown: List<HistoryEntry> = when (tab) {
+                        1 -> history.filter { it.resumable }
+                        3 -> history
+                        else -> favs.map { HistoryEntry(it, it.addedAt, 0, 0) }
+                    }
+                    if (shown.isEmpty()) EmptyState(
+                        when (tab) { 1 -> Icons.Outlined.PlayCircle; 2 -> Icons.Outlined.FavoriteBorder; else -> Icons.Outlined.History },
+                        when (tab) { 1 -> "Nothing to continue"; 2 -> "No favourites yet. Long-press a video to add one."; else -> "No watch history" },
+                        Modifier.align(Alignment.Center),
+                    ) else LazyVerticalGrid(
+                        columns = if (listMode) GridCells.Fixed(1) else GridCells.Adaptive(170.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (tab == 3) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row { FilledPill("Clear history", filled = false) { lib.clearHistory() } }
+                        }
+                        items(shown, key = { "${it.video.sourceId}/${it.video.id}" }) { h ->
+                            val v = h.video.toItem()
+                            VideoCard(
+                                v, big = listMode, progress = if (tab == 1 || tab == 3) h.fraction.takeIf { h.positionMs > 0 } else null,
+                                onTag = { query = it; tab = 0 },
+                                onLongClick = {
+                                    if (tab == 2) lib.toggleFavourite(h.video.sourceId, v) else lib.removeFromHistory(h.video.sourceId, h.video.id)
+                                },
+                            ) { onPlay(h.video.sourceId, v) }
+                        }
+                    }
+                }
                 items.isEmpty() && error != null -> ErrorState(
                     "$error\n\nIf adult sites are blocked on your network, turn on Inkwell VPN in More → VPN.",
                     onRetry = { error = null; loadMore() },
@@ -157,6 +202,13 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
                 items.isEmpty() && !loading && !hasMore -> EmptyState(
                     Icons.Outlined.VideoLibrary, "No videos found", Modifier.align(Alignment.Center),
                 )
+                items.isEmpty() && loading -> LazyVerticalGrid(
+                    columns = if (listMode) GridCells.Fixed(1) else GridCells.Adaptive(170.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    userScrollEnabled = false,
+                ) { items(8) { VideoSkeleton() } }
                 else -> LazyVerticalGrid(
                     columns = if (listMode) GridCells.Fixed(1) else GridCells.Adaptive(170.dp),
                     state = grid,
@@ -164,7 +216,7 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(items, key = { it.id }) { v -> VideoCard(v, big = listMode) { onPlay(api.id, v) } }
+                    items(items, key = { it.id }) { v -> VideoCard(v, big = listMode, onTag = { query = it; tab = 0 }, onLongClick = { lib.toggleFavourite(api.id, v) }) { onPlay(api.id, v) } }
                     if (loading || (error != null && items.isNotEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             if (loading) CircularProgressIndicator(color = ink.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
@@ -180,9 +232,12 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
 }
 
 @Composable
-private fun VideoCard(v: VideoItem, big: Boolean = false, onClick: () -> Unit) {
+private fun VideoCard(
+    v: VideoItem, big: Boolean = false, progress: Float? = null,
+    onTag: (String) -> Unit = {}, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val ink = LocalInk.current
-    Column(Modifier.pressable(onClick = onClick)) {
+    Column(Modifier.pressable(onLongClick = onLongClick, onClick = onClick)) {
         Box {
             Cover(v.thumb, Modifier.fillMaxWidth(), ratio = 16f / 9f)
             if (v.length.isNotBlank()) Text(
@@ -190,6 +245,9 @@ private fun VideoCard(v: VideoItem, big: Boolean = false, onClick: () -> Unit) {
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
                     .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
+            if (progress != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.5f))) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(ink.accent))
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -200,6 +258,17 @@ private fun VideoCard(v: VideoItem, big: Boolean = false, onClick: () -> Unit) {
             listOfNotNull(formatViews(v.views), v.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }).joinToString(" · "),
             style = InkType.caption.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = ink.secondary, maxLines = 1,
         )
+        if (big && v.tags.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            v.tags.take(6).forEach { t ->
+                Text(
+                    t, style = InkType.caption.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = ink.label, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(ink.card).pressable { onTag(t) }.padding(horizontal = 9.dp, vertical = 3.dp),
+                )
+            }
+        }
     }
 }
 
@@ -228,5 +297,16 @@ private fun VideoSourcesSheet(all: List<app.inkwell.data.video.VideoSource>, off
             }
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun VideoSkeleton() {
+    Column {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).shimmer())
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth(0.9f).height(12.dp).clip(RoundedCornerShape(4.dp)).shimmer())
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth(0.5f).height(10.dp).clip(RoundedCornerShape(4.dp)).shimmer())
     }
 }

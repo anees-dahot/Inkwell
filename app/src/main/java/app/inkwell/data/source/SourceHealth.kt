@@ -25,7 +25,7 @@ object SourceHealth {
         sp = p
         p.all.forEach { (k, v) ->
             val parts = (v as? String)?.split(",") ?: return@forEach
-            if (parts.size == 3) stats[k] = Stat(parts[0].toInt(), parts[1].toLong(), parts[2].toLong())
+            if (parts.size == 3) runCatching { stats[k] = Stat(parts[0].toInt(), parts[1].toLong(), parts[2].toLong()) }
         }
     }
 

@@ -420,7 +420,7 @@ fun DetailsScreen(
                 }
             }
             if (vm.error != null && vm.episodes.isEmpty()) {
-                item { ErrorState(vm.error!!, vm::load, webViewUrl = (LocalContainer.current.registry.find(sourceId) as? app.inkwell.data.source.ScraperSource)?.baseUrl) }
+                item { ErrorState(vm.error ?: "", vm::load, webViewUrl = (LocalContainer.current.registry.find(sourceId) as? app.inkwell.data.source.ScraperSource)?.baseUrl) }
             } else if (vm.loading && vm.episodes.isEmpty()) {
                 items(6) {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(CardRadius)).shimmer())

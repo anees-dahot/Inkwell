@@ -225,7 +225,7 @@ fun ListingScreen(
             }
             val cfUrl = sourceId?.let { (c.registry.find(it) as? ScraperSource)?.baseUrl }
             if (vm.error != null && vm.items.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error!!, vm::refresh, webViewUrl = if (vm.tab == 0) cfUrl else null) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error ?: "", vm::refresh, webViewUrl = if (vm.tab == 0) cfUrl else null) }
             } else if (vm.loading && vm.items.isEmpty()) {
                 items(12) { SkeletonGridItem() }
             } else if (!vm.loading && vm.items.isEmpty()) {
@@ -245,7 +245,7 @@ fun ListingScreen(
             }
             if (vm.loading && vm.items.isNotEmpty()) items(3) { SkeletonGridItem() }
             if (vm.error != null && vm.items.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error!!, vm::refresh) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error ?: "", vm::refresh) }
             }
         }
         GlassTopBar(

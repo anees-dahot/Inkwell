@@ -275,7 +275,7 @@ fun BrowseScreen(hazeState: HazeState, onOpen: (Entry) -> Unit) {
             }
             val cfUrl = vm.sourceId?.let { (c.registry.find(it) as? ScraperSource)?.baseUrl }
             if (vm.error != null && vm.items.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error!!, vm::refresh, webViewUrl = cfUrl) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error ?: "", vm::refresh, webViewUrl = cfUrl) }
             } else if (vm.loading && vm.items.isEmpty()) {
                 items(12) { SkeletonGridItem() }
             } else if (!vm.loading && vm.items.isEmpty()) {
@@ -292,7 +292,7 @@ fun BrowseScreen(hazeState: HazeState, onOpen: (Entry) -> Unit) {
                 items(3) { SkeletonGridItem() }
             }
             if (vm.error != null && vm.items.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error!!, vm::refresh, webViewUrl = cfUrl) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(vm.error ?: "", vm::refresh, webViewUrl = cfUrl) }
             }
         }
         GlassTopBar("Browse", collapsed, hazeState, Modifier.align(Alignment.TopCenter))
