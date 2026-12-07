@@ -21,7 +21,6 @@ import org.jsoup.nodes.Element
 import java.io.IOException
 import java.net.URLEncoder
 
-/** A site that lists 18+ videos. */
 interface VideoSource {
     val id: String
     val name: String
@@ -198,7 +197,6 @@ private fun parseXv(doc: Document, base: String, embedPath: String): List<VideoI
     return parseCards(doc, Regex("""/video[.-]?(\d+)"""), "$base/") { id, _ -> "$base/$embedPath/$id" }
 }
 
-// ---------------------------------------------------------------- Pornhub / RedTube / YouPorn (webmaster APIs)
 
 class PornhubSource(private val client: OkHttpClient) : VideoSource {
     override val id = "pornhub"

@@ -48,7 +48,6 @@ class InkVpn(context: Context) {
     val configName: StateFlow<String?> = _configName
 
     private val _autoFor18 = MutableStateFlow(prefs.getBoolean("auto18", true))
-    /** Connect automatically when opening 18+ videos. */
     val autoFor18: StateFlow<Boolean> = _autoFor18
     fun setAutoFor18(v: Boolean) { _autoFor18.value = v; prefs.edit().putBoolean("auto18", v).apply() }
 

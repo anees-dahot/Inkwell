@@ -50,11 +50,6 @@ import app.inkwell.ui.components.LocalContainer
 import app.inkwell.ui.components.TopBarHeight
 import app.inkwell.ui.theme.InkType
 
-/**
- * Native 18+ video player: pulls the direct HLS / MP4 streams from the watch page and plays them
- * with Media3 (no site ads, quality picker, fullscreen). Falls back to the site's own player
- * when no stream can be found or none of them play.
- */
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, title: String, thumb: String?, videoId: String, onBack: () -> Unit) {

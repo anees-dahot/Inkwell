@@ -41,7 +41,6 @@ import app.inkwell.ui.theme.LocalInk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 18+ video browser (live-action, via Eporner's public API). Only reachable when 18+ is on. */
 @Composable
 fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem) -> Unit) {
     val ink = LocalInk.current
@@ -89,7 +88,6 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
         }
     }
 
-    // Bring up the built-in VPN first when the user asked for it (18+ sites are often blocked).
     val vpn = c.vpn
     val vpnState by vpn.state.collectAsState()
     var vpnReady by remember { mutableStateOf(false) }

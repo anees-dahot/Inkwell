@@ -90,9 +90,7 @@ object VideoStreams {
 
     private fun unescape(s: String) = s.replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
 
-    // ------------------------------------------------------------ Eporner
 
-    /** Eporner: page holds a 32-hex hash; its base-36 form unlocks the xhr/video JSON. */
     private fun eporner(client: OkHttpClient, pageUrl: String, html: String, headers: Map<String, String>): List<VideoStream> {
         val vid = Regex("""video-([A-Za-z0-9]+)""").find(pageUrl)?.groupValues?.get(1)
             ?: Regex("""vid\s*[:=]\s*["']([A-Za-z0-9]+)""").find(html)?.groupValues?.get(1) ?: return emptyList()
@@ -121,7 +119,6 @@ object VideoStreams {
         return out
     }
 
-    // ------------------------------------------------------------ Pornhub / RedTube / YouPorn
 
     /**
      * The Aylo sites put a "mediaDefinitions" array in the page. HLS entries point straight at an

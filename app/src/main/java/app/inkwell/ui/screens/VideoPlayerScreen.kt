@@ -135,7 +135,7 @@ fun EmbedPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
     }
 }
 
-/** Last two labels of a host ("embed.redtube.com" -> "redtube.com"), enough to tell sites apart. */
+/** Last two labels of a host ("embed.example.com" -> "example.com"). */
 private fun siteOf(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {

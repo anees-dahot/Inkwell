@@ -9,7 +9,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 
-/** A playable 18+ video. Played through the site's own embed player. */
 data class VideoItem(
     val id: String,
     val title: String,
@@ -31,7 +30,6 @@ enum class VideoSort(val label: String) {
     LATEST("Latest"), POPULAR("Popular"), TOP_RATED("Top rated"), WEEKLY("This week"), LONGEST("Longest"),
 }
 
-/** Eporner's official public API v2: https://www.eporner.com/api/v2/ */
 class EpornerApi(private val client: OkHttpClient) : VideoSource {
     override val id = "eporner"
     override val name = "Eporner"

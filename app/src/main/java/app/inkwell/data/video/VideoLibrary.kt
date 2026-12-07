@@ -34,7 +34,6 @@ data class HistoryEntry(val video: SavedVideo, val watchedAt: Long, val position
 fun VideoItem.toSaved(sourceId: String, addedAt: Long = 0) =
     SavedVideo(sourceId, id, title, thumb, embedUrl, pageUrl, length, views, rating, tags, addedAt)
 
-/** Favourites and watch history for the 18+ video section. */
 class VideoLibrary(context: Context, private val incognito: () -> Boolean) {
     private val sp = context.applicationContext.getSharedPreferences("video_library", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
