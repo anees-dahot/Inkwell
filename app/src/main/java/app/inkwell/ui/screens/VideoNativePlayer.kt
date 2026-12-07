@@ -168,17 +168,12 @@ fun VideoPlayerScreen(sourceId: String, pageUrl: String, embedUrl: String?, titl
     BackHandler { if (fullscreen) fullscreen = false else onBack() }
 
     val videoView: @Composable (Modifier) -> Unit = { m ->
-        AndroidView(
+        app.inkwell.ui.screens.player.NativePlayerSurface(
+            player = player, streams = streams.orEmpty(), selected = selected, failed = failed,
+            onSelectStream = { failed = failed - it; selected = it },
+            title = title, fullscreen = fullscreen, onFullscreen = { fullscreen = it }, onBack = onBack,
+            isFav = isFav, onToggleFav = { lib.toggleFavourite(sourceId, item) }, activity = activity,
             modifier = m,
-            factory = { vc ->
-                PlayerView(vc).apply {
-                    this.player = player
-                    keepScreenOn = true
-                    setShowNextButton(false); setShowPreviousButton(false)
-                    setFullscreenButtonClickListener { fullscreen = it }
-                }
-            },
-            update = { it.setFullscreenButtonState(fullscreen) },
         )
     }
 
