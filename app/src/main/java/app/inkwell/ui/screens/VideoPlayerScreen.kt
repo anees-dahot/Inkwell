@@ -48,6 +48,8 @@ fun VideoPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
     val activity = remember(ctx) { ctx.findActivity() }
     val secureSetting = LocalContainer.current.settings.secureScreen.collectAsState().value
     val host = remember(embedUrl) { Uri.parse(embedUrl).host.orEmpty() }
+    // Embed players are a bare 16:9 player; full watch pages (sites without a usable embed) get the whole screen.
+    val isEmbed = remember(embedUrl) { "embed" in embedUrl.lowercase() }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var fullscreen by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null) }
     val container = remember { mutableStateOf<FrameLayout?>(null) }
@@ -98,7 +100,7 @@ fun VideoPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AndroidView(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                    modifier = if (isEmbed) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxSize(),
                     factory = { c ->
                         WebView(c).apply {
                             setBackgroundColor(android.graphics.Color.BLACK)
@@ -111,8 +113,7 @@ fun VideoPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
                                 // Stay on the embed's host; anything else is an ad redirect.
                                 override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                                     if (!req.isForMainFrame) return false
-                                    val h = req.url.host.orEmpty()
-                                    return !(h == host || h.endsWith(".$host") || host.endsWith(".$h"))
+                                    return siteOf(req.url.host.orEmpty()) != siteOf(host)
                                 }
                             }
                             webChromeClient = object : WebChromeClient() {
@@ -133,6 +134,9 @@ fun VideoPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
         )
     }
 }
+
+/** Last two labels of a host ("embed.redtube.com" -> "redtube.com"), enough to tell sites apart. */
+private fun siteOf(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

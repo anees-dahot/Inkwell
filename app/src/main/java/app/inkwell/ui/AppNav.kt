@@ -165,7 +165,7 @@ fun AppNav() {
                 )
             }
             composable<VideosRoute> {
-                VideosScreen(onBack = { nav.popBackStack() }, onPlay = { nav.navigate(VideoPlayerRoute(it.embedUrl, it.title)) })
+                VideosScreen(onBack = { nav.popBackStack() }, onPlay = { nav.navigate(VideoPlayerRoute(it.embedUrl ?: it.pageUrl, it.title)) })
             }
             composable<VideoPlayerRoute> { e ->
                 val r = e.toRoute<VideoPlayerRoute>()

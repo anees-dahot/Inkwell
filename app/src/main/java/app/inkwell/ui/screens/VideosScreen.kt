@@ -24,7 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.inkwell.data.video.EpornerApi
+import app.inkwell.data.video.VideoSources
 import app.inkwell.data.video.VideoItem
 import app.inkwell.data.video.VideoSort
 import app.inkwell.ui.components.*
@@ -39,7 +39,9 @@ import kotlinx.coroutines.launch
 fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
     val ink = LocalInk.current
     val c = LocalContainer.current
-    val api = remember { EpornerApi(c.httpClient) }
+    val sources = remember { VideoSources.all(c.httpClient) }
+    var sourceId by rememberSaveable { mutableStateOf(sources.first().id) }
+    val api = sources.firstOrNull { it.id == sourceId } ?: sources.first()
     val scope = rememberCoroutineScope()
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -66,7 +68,7 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
                     hasMore = r.hasMore && r.items.isNotEmpty()
                     error = null
                 }
-                .onFailure { if (gen == generation) error = it.message ?: "Couldn't load videos" }
+                .onFailure { if (gen == generation) error = "${api.name}: ${it.message ?: "couldn't load videos"}" }
             if (gen == generation) loading = false
         }
     }
@@ -88,7 +90,7 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
     }
 
     // Reset and reload when the search or sort changes (search is debounced).
-    LaunchedEffect(query, sort, vpnReady) {
+    LaunchedEffect(query, sort, sourceId, vpnReady) {
         if (!vpnReady) return@LaunchedEffect
         if (query.isNotEmpty()) delay(500)
         generation++
@@ -118,10 +120,21 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
             SearchField(query, { query = it }, "Search videos")
         }
         Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            sources.forEach { src ->
+                Chip(src.name, selected = src.id == sourceId) {
+                    sourceId = src.id
+                    if (sort !in src.sorts) sort = src.sorts.first()
+                }
+            }
+        }
+        Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            VideoSort.entries.forEach { s -> Chip(s.label, selected = s == sort) { sort = s } }
+            api.sorts.forEach { s -> Chip(s.label, selected = s == sort) { sort = s } }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -130,7 +143,7 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
                     "$error\n\nIf adult sites are blocked on your network, turn on Inkwell VPN in More → VPN.",
                     onRetry = { error = null; loadMore() },
                     modifier = Modifier.align(Alignment.Center),
-                    webViewUrl = "https://www.eporner.com/",
+                    webViewUrl = null,
                 )
                 items.isEmpty() && !loading && !hasMore -> EmptyState(
                     Icons.Outlined.VideoLibrary, "No videos found", Modifier.align(Alignment.Center),

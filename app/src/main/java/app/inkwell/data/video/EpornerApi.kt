@@ -14,7 +14,8 @@ data class VideoItem(
     val id: String,
     val title: String,
     val thumb: String?,
-    val embedUrl: String,
+    /** Embed player url; null = play the watch page itself. */
+    val embedUrl: String?,
     val pageUrl: String,
     val length: String,
     val views: Long,
@@ -26,16 +27,19 @@ data class VideoPage(val items: List<VideoItem>, val page: Int, val totalPages: 
     val hasMore get() = page < totalPages
 }
 
-enum class VideoSort(val label: String, val key: String) {
-    LATEST("Latest", "latest"),
-    POPULAR("Popular", "most-popular"),
-    TOP_RATED("Top rated", "top-rated"),
-    WEEKLY("This week", "top-weekly"),
-    LONGEST("Longest", "longest"),
+enum class VideoSort(val label: String) {
+    LATEST("Latest"), POPULAR("Popular"), TOP_RATED("Top rated"), WEEKLY("This week"), LONGEST("Longest"),
 }
 
 /** Eporner's official public API v2: https://www.eporner.com/api/v2/ */
-class EpornerApi(private val client: OkHttpClient) {
+class EpornerApi(private val client: OkHttpClient) : VideoSource {
+    override val id = "eporner"
+    override val name = "Eporner"
+    override val sorts = VideoSort.entries.toList()
+    private fun key(s: VideoSort) = when (s) {
+        VideoSort.LATEST -> "latest"; VideoSort.POPULAR -> "most-popular"; VideoSort.TOP_RATED -> "top-rated"
+        VideoSort.WEEKLY -> "top-weekly"; VideoSort.LONGEST -> "longest"
+    }
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
     @Serializable private data class Thumb(val src: String? = null)
@@ -56,13 +60,13 @@ class EpornerApi(private val client: OkHttpClient) {
         val videos: List<Video> = emptyList(),
     )
 
-    suspend fun search(query: String, sort: VideoSort, page: Int): VideoPage = withContext(Dispatchers.IO) {
+    override suspend fun search(query: String, sort: VideoSort, page: Int): VideoPage = withContext(Dispatchers.IO) {
         val url = "$BASE/video/search/".toHttpUrl().newBuilder()
             .addQueryParameter("query", query.trim().ifBlank { "all" })
             .addQueryParameter("per_page", "30")
             .addQueryParameter("page", page.toString())
             .addQueryParameter("thumbsize", "big")
-            .addQueryParameter("order", sort.key)
+            .addQueryParameter("order", key(sort))
             .addQueryParameter("lq", "1")
             .addQueryParameter("format", "json")
             .build()
