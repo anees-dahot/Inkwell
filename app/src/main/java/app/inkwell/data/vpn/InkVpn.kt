@@ -64,7 +64,7 @@ class InkVpn(context: Context) {
     init {
         // The tunnel outlives the app process; pick its state back up after a restart.
         if (file.exists()) scope.launch {
-            runCatching { if ("inkwell" in backend.runningTunnelNames) _state.value = State.On }
+            runCatching { if ("inkwell" in backend.runningTunnelNames) { _state.value = State.On; watch(true) } }
         }
     }
 
@@ -107,7 +107,7 @@ class InkVpn(context: Context) {
                 val cfg = Config.parse(file.inputStream())
                 backend.setState(tunnel, Tunnel.State.UP, cfg)
             }.fold(
-                onSuccess = { _state.value = State.On; true },
+                onSuccess = { _state.value = State.On; watch(true); true },
                 onFailure = { _state.value = State.Error(friendly(it)); false },
             )
         }
@@ -117,7 +117,14 @@ class InkVpn(context: Context) {
         lock.withLock {
             runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
             _state.value = State.Off
+            watch(false)
         }
+    }
+
+    /** Keeps [VpnCloseWatcher] running while the tunnel is up, so closing the app drops it. */
+    private fun watch(on: Boolean) {
+        val i = Intent(app, VpnCloseWatcher::class.java)
+        runCatching { if (on) app.startService(i) else app.stopService(i) }
     }
 
     fun toggle(on: Boolean) { scope.launch { if (on) connect() else disconnect() } }

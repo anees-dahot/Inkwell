@@ -23,6 +23,10 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
         <service
+            android:name=".data.vpn.VpnCloseWatcher"
+            android:exported="false"
+            android:stopWithTask="false" />
+        <service
             android:name=".ui.screens.novel.NovelTtsService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />

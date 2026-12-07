@@ -118,6 +118,12 @@ class MainActivity : FragmentActivity() {
         stoppedAt = SystemClock.elapsedRealtime()
     }
 
+    override fun onDestroy() {
+        // Backing out of the app closes it: take the VPN down too (rotation is not a close).
+        if (isFinishing && !isChangingConfigurations) (application as InkwellApp).container.vpn.toggle(false)
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
         readReduced()
