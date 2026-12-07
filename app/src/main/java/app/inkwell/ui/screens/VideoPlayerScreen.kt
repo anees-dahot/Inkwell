@@ -43,7 +43,7 @@ import app.inkwell.ui.theme.InkType
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun VideoPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
+fun EmbedPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val activity = remember(ctx) { ctx.findActivity() }
     val secureSetting = LocalContainer.current.settings.secureScreen.collectAsState().value
@@ -138,7 +138,7 @@ fun VideoPlayerScreen(embedUrl: String, title: String, onBack: () -> Unit) {
 /** Last two labels of a host ("embed.redtube.com" -> "redtube.com"), enough to tell sites apart. */
 private fun siteOf(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

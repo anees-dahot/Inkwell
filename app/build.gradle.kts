@@ -9,13 +9,13 @@ plugins {
 
 android {
     namespace = "app.inkwell"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "app.inkwell"
         minSdk = 26
         targetSdk = 35
-        versionCode = 180
-        versionName = "1.8.0"
+        versionCode = 190
+        versionName = "1.9.0"
     }
     val ksProps = Properties().apply {
         rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
@@ -63,6 +63,10 @@ dependencies {
     implementation(libs.coil.okhttp)
     implementation(libs.okhttp)
     implementation(libs.wireguard.tunnel)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.hls)
+    implementation(libs.media3.ui)
+    implementation(libs.media3.okhttp)
     implementation(libs.jsoup)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)

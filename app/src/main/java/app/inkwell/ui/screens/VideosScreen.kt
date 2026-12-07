@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 
 /** 18+ video browser (live-action, via Eporner's public API). Only reachable when 18+ is on. */
 @Composable
-fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
+fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem) -> Unit) {
     val ink = LocalInk.current
     val c = LocalContainer.current
     val sources = remember { VideoSources.all(c.httpClient) }
@@ -155,7 +155,7 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(items, key = { it.id }) { v -> VideoCard(v) { onPlay(v) } }
+                    items(items, key = { it.id }) { v -> VideoCard(v) { onPlay(api.id, v) } }
                     if (loading || (error != null && items.isNotEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             if (loading) CircularProgressIndicator(color = ink.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))

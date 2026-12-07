@@ -38,7 +38,7 @@ import kotlinx.serialization.Serializable
 @Serializable object DownloadsRoute
 @Serializable object StatsRoute
 @Serializable object VideosRoute
-@Serializable data class VideoPlayerRoute(val embedUrl: String, val title: String)
+@Serializable data class VideoPlayerRoute(val sourceId: String, val pageUrl: String, val embedUrl: String?, val title: String)
 @Serializable data class DetailsRoute(val sourceId: String, val entryId: String, val title: String, val coverUrl: String? = null)
 @Serializable data class ReaderRoute(val sourceId: String, val entryId: String, val episodeId: String)
 @Serializable data class NovelRoute(val sourceId: String, val entryId: String, val episodeId: String)
@@ -165,11 +165,11 @@ fun AppNav() {
                 )
             }
             composable<VideosRoute> {
-                VideosScreen(onBack = { nav.popBackStack() }, onPlay = { nav.navigate(VideoPlayerRoute(it.embedUrl ?: it.pageUrl, it.title)) })
+                VideosScreen(onBack = { nav.popBackStack() }, onPlay = { src, v -> nav.navigate(VideoPlayerRoute(src, v.pageUrl, v.embedUrl, v.title)) })
             }
             composable<VideoPlayerRoute> { e ->
                 val r = e.toRoute<VideoPlayerRoute>()
-                VideoPlayerScreen(r.embedUrl, r.title, onBack = { nav.popBackStack() })
+                VideoPlayerScreen(r.sourceId, r.pageUrl, r.embedUrl, r.title, onBack = { nav.popBackStack() })
             }
             composable<WebViewRoute> { e ->
                 WebViewScreen(e.toRoute<WebViewRoute>().url, onBack = { nav.popBackStack() })
