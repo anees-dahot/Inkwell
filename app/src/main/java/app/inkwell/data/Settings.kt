@@ -144,6 +144,19 @@ class Settings(context: Context) {
     private val _incognito = MutableStateFlow(sp.getBoolean("incognito", false))
     val incognito: StateFlow<Boolean> = _incognito
 
+    private val _videoOff = MutableStateFlow(sp.getStringSet("video_sources_off", emptySet())!!.toSet())
+    /** 18+ video sources the user turned off. */
+    val videoSourcesOff: StateFlow<Set<String>> = _videoOff
+    fun setVideoSourceOn(id: String, on: Boolean) {
+        val v = if (on) _videoOff.value - id else _videoOff.value + id
+        _videoOff.value = v; sp.edit().putStringSet("video_sources_off", v).apply()
+    }
+
+    private val _videoList = MutableStateFlow(sp.getBoolean("video_list", false))
+    /** 18+ videos shown one per row (big thumbnails) instead of a grid. */
+    val videoList: StateFlow<Boolean> = _videoList
+    fun setVideoList(v: Boolean) { _videoList.value = v; sp.edit().putBoolean("video_list", v).apply() }
+
     private val _showAdult = MutableStateFlow(sp.getBoolean("show_adult", true))
     /** Show 18+ sources and titles in Browse, tags and source comparisons. */
     val showAdult: StateFlow<Boolean> = _showAdult

@@ -13,6 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -39,9 +42,14 @@ import kotlinx.coroutines.launch
 fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem) -> Unit) {
     val ink = LocalInk.current
     val c = LocalContainer.current
-    val sources = remember { VideoSources.all(c.httpClient) }
-    var sourceId by rememberSaveable { mutableStateOf(sources.first().id) }
+    val allSources = remember { VideoSources.all(c.httpClient) }
+    val off by c.settings.videoSourcesOff.collectAsState()
+    val listMode by c.settings.videoList.collectAsState()
+    val sources = allSources.filter { it.id !in off }.ifEmpty { allSources.take(1) }
+    var sourceId by rememberSaveable { mutableStateOf(allSources.first().id) }
     val api = sources.firstOrNull { it.id == sourceId } ?: sources.first()
+    LaunchedEffect(api.id) { if (sourceId != api.id) sourceId = api.id }
+    var manage by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -114,7 +122,8 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
             Text("18+ Videos", style = InkType.headline, color = ink.label, modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
             if (vpnState == app.inkwell.data.vpn.InkVpn.State.On) Text("VPN", style = InkType.caption, color = ink.accent, modifier = Modifier.padding(end = 8.dp))
             else if (vpnState == app.inkwell.data.vpn.InkVpn.State.Connecting) Text("VPN…", style = InkType.caption, color = ink.secondary, modifier = Modifier.padding(end = 8.dp))
-            AdultBadge(Modifier.padding(end = 8.dp))
+            BarIconButton(if (listMode) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda, if (listMode) "Grid view" else "List view") { c.settings.setVideoList(!listMode) }
+            BarIconButton(Icons.Outlined.Tune, "Choose sources") { manage = true }
         }
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             SearchField(query, { query = it }, "Search videos")
@@ -149,13 +158,13 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
                     Icons.Outlined.VideoLibrary, "No videos found", Modifier.align(Alignment.Center),
                 )
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(170.dp),
+                    columns = if (listMode) GridCells.Fixed(1) else GridCells.Adaptive(170.dp),
                     state = grid,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(items, key = { it.id }) { v -> VideoCard(v) { onPlay(api.id, v) } }
+                    items(items, key = { it.id }) { v -> VideoCard(v, big = listMode) { onPlay(api.id, v) } }
                     if (loading || (error != null && items.isNotEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             if (loading) CircularProgressIndicator(color = ink.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
@@ -166,10 +175,12 @@ fun VideosScreen(onBack: () -> Unit, onPlay: (sourceId: String, video: VideoItem
             }
         }
     }
+
+    if (manage) VideoSourcesSheet(allSources, off, onToggle = { id, on -> c.settings.setVideoSourceOn(id, on) }, onDismiss = { manage = false })
 }
 
 @Composable
-private fun VideoCard(v: VideoItem, onClick: () -> Unit) {
+private fun VideoCard(v: VideoItem, big: Boolean = false, onClick: () -> Unit) {
     val ink = LocalInk.current
     Column(Modifier.pressable(onClick = onClick)) {
         Box {
@@ -182,7 +193,7 @@ private fun VideoCard(v: VideoItem, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            v.title, style = InkType.caption.copy(fontSize = 13.sp, letterSpacing = 0.sp), color = ink.label,
+            v.title, style = if (big) InkType.body else InkType.caption.copy(fontSize = 13.sp, letterSpacing = 0.sp), color = ink.label,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Text(
@@ -196,4 +207,26 @@ private fun formatViews(n: Long): String = when {
     n >= 1_000_000 -> "%.1fM views".format(n / 1_000_000.0)
     n >= 1_000 -> "%.0fK views".format(n / 1_000.0)
     else -> "$n views"
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun VideoSourcesSheet(all: List<app.inkwell.data.video.VideoSource>, off: Set<String>, onToggle: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
+    val ink = LocalInk.current
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ink.bg) {
+        Text("Video sources", style = InkType.headline, color = ink.label, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Text("Turn off sources you don't use. At least one stays on.", style = InkType.caption, color = ink.secondary, modifier = Modifier.padding(horizontal = 20.dp))
+        Spacer(Modifier.height(8.dp))
+        GroupedCard(Modifier.padding(horizontal = 16.dp)) {
+            all.forEachIndexed { i, src ->
+                if (i > 0) Hairline()
+                val on = src.id !in off
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(src.name, style = InkType.body, color = ink.label, modifier = Modifier.weight(1f))
+                    InkSwitch(on) { want -> if (want || all.count { it.id !in off } > 1) onToggle(src.id, want) }
+                }
+            }
+        }
+        Spacer(Modifier.height(32.dp))
+    }
 }
